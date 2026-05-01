@@ -11,7 +11,7 @@
     />
     <meta name="theme-color" content="#0c1220" />
     <script src="https://cdn.tailwindcss.com"></script>
-    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+    <script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.4/dist/chart.umd.min.js"></script>
     <style>
       :root {
         --bg-0: #0c1220;
@@ -918,21 +918,6 @@
         const user = data.user,
           glob = data.global || {},
           st = data.stats;
-
-        // Profile
-        $("profileName").textContent = user.name;
-        $("profileProject").textContent = data.project;
-        $("profileId").textContent = user.user_id || "—";
-        $("profileReg").textContent = fmtDate(user.registration);
-        $("profileEdits").textContent = fmtNum(user.edit_count);
-        $("profileGlobal").textContent = fmtNum(glob.global_edit_count);
-        $("profileWikis").textContent = glob.wiki_count || 1;
-        renderBadges(user, glob);
-
-        // Profile links
-        const wikiHost = data.project.includes(".")
-          ? data.project + ".org"
-          : data.project + ".wikimedia.org";
         const wikiBase = `https://${
           data.project === "commons"
             ? "commons.wikimedia"
@@ -942,68 +927,124 @@
                 ? "meta.wikimedia"
                 : data.project
         }.org`;
-        $("linkContribs").href =
-          `${wikiBase}/wiki/Special:Contributions/${encodeURIComponent(user.name)}`;
-        $("linkUserpage").href =
-          `${wikiBase}/wiki/User:${encodeURIComponent(user.name)}`;
 
-        // KPIs
-        $("kpiActiveDays").textContent = st.active_days;
-        $("kpiMaxDay").textContent = st.max_day;
-        $("kpiAdded").textContent = "+" + fmtNum(st.bytes_added);
-        $("kpiRemoved").textContent = "−" + fmtNum(st.bytes_removed);
+        // ── Profile (always works, no deps)
+        try {
+          $("profileName").textContent = user.name;
+          $("profileProject").textContent = data.project;
+          $("profileId").textContent = user.user_id || "—";
+          $("profileReg").textContent = fmtDate(user.registration);
+          $("profileEdits").textContent = fmtNum(user.edit_count);
+          $("profileGlobal").textContent = fmtNum(glob.global_edit_count);
+          $("profileWikis").textContent = glob.wiki_count || 1;
+          renderBadges(user, glob);
+          $("linkContribs").href =
+            `${wikiBase}/wiki/Special:Contributions/${encodeURIComponent(user.name)}`;
+          $("linkUserpage").href =
+            `${wikiBase}/wiki/User:${encodeURIComponent(user.name)}`;
+        } catch (e) {
+          console.error("Profile render failed:", e);
+        }
 
-        // Heatmap
-        renderHeatmap(data.heatmap);
+        // ── KPIs
+        try {
+          $("kpiActiveDays").textContent = st.active_days;
+          $("kpiMaxDay").textContent = st.max_day;
+          $("kpiAdded").textContent = "+" + fmtNum(st.bytes_added);
+          $("kpiRemoved").textContent = "−" + fmtNum(st.bytes_removed);
+        } catch (e) {
+          console.error("KPI render failed:", e);
+        }
 
-        // Charts
-        renderCharts(data);
+        // ── Heatmap (no deps, plain DOM)
+        try {
+          renderHeatmap(data.heatmap);
+        } catch (e) {
+          console.error("Heatmap failed:", e);
+        }
 
-        // Top pages
-        const tp = $("topPages");
-        tp.innerHTML = "";
-        const maxPages = data.top_pages[0]?.count || 1;
-        data.top_pages.forEach((p, i) => {
-          const li = document.createElement("li");
-          const pct = ((p.count / maxPages) * 100).toFixed(0);
-          li.innerHTML = `
-            <div class="flex items-center gap-3">
-              <span class="mono text-xs" style="color: var(--text-2); width: 18px;">${i + 1}.</span>
-              <a href="${wikiBase}/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}"
-                 target="_blank" rel="noopener" class="flex-1 truncate">${escapeHtml(p.title)}</a>
-              <span class="mono text-xs" style="color: var(--accent-2);">${p.count}</span>
-            </div>
-            <div class="ml-7 mt-1 h-1 rounded" style="background: var(--bg-3);">
-              <div class="h-1 rounded" style="width: ${pct}%; background: var(--accent);"></div>
-            </div>`;
-          tp.appendChild(li);
-        });
+        // ── Top pages (renders BEFORE charts so Chart.js failure doesn't block it)
+        try {
+          const tp = $("topPages");
+          tp.innerHTML = "";
+          const maxPages = data.top_pages[0]?.count || 1;
+          data.top_pages.forEach((p, i) => {
+            const li = document.createElement("li");
+            const pct = ((p.count / maxPages) * 100).toFixed(0);
+            li.innerHTML = `
+              <div class="flex items-center gap-3">
+                <span class="mono text-xs" style="color: var(--text-2); width: 18px;">${i + 1}.</span>
+                <a href="${wikiBase}/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}"
+                   target="_blank" rel="noopener" class="flex-1 truncate">${escapeHtml(p.title)}</a>
+                <span class="mono text-xs" style="color: var(--accent-2);">${p.count}</span>
+              </div>
+              <div class="ml-7 mt-1 h-1 rounded" style="background: var(--bg-3);">
+                <div class="h-1 rounded" style="width: ${pct}%; background: var(--accent);"></div>
+              </div>`;
+            tp.appendChild(li);
+          });
+          if (!data.top_pages.length) {
+            tp.innerHTML = `<li class="text-sm" style="color: var(--text-2);">No pages found in fetched contributions.</li>`;
+          }
+        } catch (e) {
+          console.error("Top pages failed:", e);
+        }
 
-        // Recent
-        const rb = $("recentBody");
-        rb.innerHTML = "";
-        data.recent.forEach((r) => {
-          const sizeColor = r.sizediff >= 0 ? "var(--good)" : "var(--bad)";
-          const sizeText =
-            (r.sizediff >= 0 ? "+" : "") + r.sizediff.toLocaleString();
-          rb.innerHTML += `
-            <tr>
-              <td>
-                <span class="mono" style="color: var(--text-1);">${relTime(r.timestamp)}</span>
-                ${r.minor ? '<span class="badge ml-1" style="font-size:9px;">m</span>' : ""}
-              </td>
-              <td>
-                <a href="${wikiBase}/wiki/${encodeURIComponent((r.title || "").replace(/ /g, "_"))}"
-                   target="_blank" rel="noopener">${escapeHtml(r.title || "")}</a>
-                <div class="mono text-xs" style="color: var(--text-2);">${escapeHtml(r.ns_label)}</div>
-              </td>
-              <td>
-                <span class="mono" style="color: ${sizeColor};">${sizeText}</span>
-              </td>
-            </tr>`;
-        });
+        // ── Recent edits
+        try {
+          const rb = $("recentBody");
+          rb.innerHTML = "";
+          if (!data.recent.length) {
+            rb.innerHTML = `<tr><td colspan="3" class="text-center text-sm py-6" style="color: var(--text-2);">No recent contributions.</td></tr>`;
+          } else {
+            data.recent.forEach((r) => {
+              const sizeColor = r.sizediff >= 0 ? "var(--good)" : "var(--bad)";
+              const sizeText =
+                (r.sizediff >= 0 ? "+" : "") +
+                (r.sizediff || 0).toLocaleString();
+              rb.innerHTML += `
+                <tr>
+                  <td>
+                    <span class="mono" style="color: var(--text-1);">${relTime(r.timestamp)}</span>
+                    ${r.minor ? '<span class="badge ml-1" style="font-size:9px;">m</span>' : ""}
+                  </td>
+                  <td>
+                    <a href="${wikiBase}/wiki/${encodeURIComponent((r.title || "").replace(/ /g, "_"))}"
+                       target="_blank" rel="noopener">${escapeHtml(r.title || "")}</a>
+                    <div class="mono text-xs" style="color: var(--text-2);">${escapeHtml(r.ns_label)}</div>
+                  </td>
+                  <td>
+                    <span class="mono" style="color: ${sizeColor};">${sizeText}</span>
+                  </td>
+                </tr>`;
+            });
+          }
+        } catch (e) {
+          console.error("Recent failed:", e);
+        }
+
+        // ── Charts (depends on Chart.js — guarded)
+        if (typeof Chart === "undefined") {
+          console.error("Chart.js did not load. Skipping chart rendering.");
+          ["hourlyChart", "dowChart", "nsChart"].forEach((id) => {
+            const c = $(id);
+            if (c && c.parentElement) {
+              c.parentElement.innerHTML = `
+                <div class="text-center text-xs h-full flex items-center justify-center"
+                     style="color: var(--text-2);">
+                  Chart.js failed to load.<br/>Check your network or refresh the page.
+                </div>`;
+            }
+          });
+          return;
+        }
+
+        try {
+          renderCharts(data);
+        } catch (e) {
+          console.error("Charts failed:", e);
+        }
       }
-
       function escapeHtml(s) {
         return String(s ?? "").replace(
           /[&<>"']/g,

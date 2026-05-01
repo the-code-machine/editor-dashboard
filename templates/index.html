@@ -309,20 +309,11 @@
               >Project</label
             >
             <select id="projectIn" class="input w-full">
-              {% for p in projects %}
-              <option
-                value="{{ p }}"
-                {%
-                if
-                p=""
-                ="en.wikipedia"
-                %}selected{%
-                endif
-                %}
-              >
-                {{ p }}
-              </option>
-              {% endfor %}
+              {% for p in projects %} {% if p == "en.wikipedia" %}
+              <option value="{{ p }}" selected>{{ p }}</option>
+              {% else %}
+              <option value="{{ p }}">{{ p }}</option>
+              {% endif %} {% endfor %}
             </select>
           </div>
           <button id="loadBtn" class="btn-primary flex items-center gap-2">
@@ -698,7 +689,7 @@
         </div>
       </footer>
     </main>
-
+    {% raw %}
     <!-- ─── SCRIPT ─────────────────────────────────────────────── -->
     <script>
       const $ = (id) => document.getElementById(id);
@@ -1070,5 +1061,6 @@
         }),
       );
     </script>
+    {% endraw %}
   </body>
 </html>

@@ -1,0 +1,1074 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="UTF-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+    <title>Editor Activity Dashboard · Wikimedia</title>
+    <link
+      rel="icon"
+      type="image/svg+xml"
+      href="{{ url_for('static', filename='favicon.svg') }}"
+    />
+    <meta name="theme-color" content="#0c1220" />
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script src="https://cdnjs.cloudflare.com/ajax/libs/Chart.js/4.4.4/chart.umd.min.js"></script>
+    <style>
+      :root {
+        --bg-0: #0c1220;
+        --bg-1: #131b2e;
+        --bg-2: #1c2540;
+        --bg-3: #2a3658;
+        --line: #2a3658;
+        --line-2: #3b4a72;
+        --text-0: #e6ecff;
+        --text-1: #b8c2dd;
+        --text-2: #8290b3;
+        --accent: #f59e0b;
+        --accent-2: #fbbf24;
+        --good: #34d399;
+        --bad: #f87171;
+        --link: #60a5fa;
+      }
+      body {
+        font-family:
+          -apple-system, BlinkMacSystemFont, "Inter", "Segoe UI",
+          "Helvetica Neue", sans-serif;
+        background:
+          radial-gradient(
+            circle at 15% 0%,
+            rgba(245, 158, 11, 0.08),
+            transparent 35%
+          ),
+          radial-gradient(
+            circle at 90% 30%,
+            rgba(96, 165, 250, 0.06),
+            transparent 40%
+          ),
+          var(--bg-0);
+        color: var(--text-0);
+        min-height: 100vh;
+      }
+      .mono {
+        font-family: "SFMono-Regular", Consolas, "Liberation Mono", monospace;
+      }
+      .card {
+        background: linear-gradient(180deg, var(--bg-1) 0%, var(--bg-2) 100%);
+        border: 1px solid var(--line);
+        border-radius: 10px;
+      }
+      .card-header {
+        padding: 12px 16px;
+        border-bottom: 1px solid var(--line);
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+      }
+      .card-title {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-2);
+        font-weight: 600;
+      }
+
+      /* Heatmap */
+      .heatmap {
+        display: grid;
+        grid-template-columns: repeat(53, 1fr);
+        gap: 3px;
+      }
+      .hm-cell {
+        aspect-ratio: 1 / 1;
+        border-radius: 2px;
+        background: var(--bg-3);
+        transition: transform 0.1s;
+      }
+      .hm-cell:hover {
+        transform: scale(1.4);
+        outline: 1px solid var(--accent);
+      }
+      .hm-l1 {
+        background: rgba(245, 158, 11, 0.25);
+      }
+      .hm-l2 {
+        background: rgba(245, 158, 11, 0.5);
+      }
+      .hm-l3 {
+        background: rgba(245, 158, 11, 0.75);
+      }
+      .hm-l4 {
+        background: rgba(245, 158, 11, 1);
+      }
+
+      /* Inputs */
+      .input {
+        background: var(--bg-2);
+        border: 1px solid var(--line-2);
+        color: var(--text-0);
+        border-radius: 6px;
+        padding: 10px 12px;
+        font-size: 14px;
+      }
+      .input:focus {
+        outline: 2px solid var(--accent);
+        outline-offset: -1px;
+        border-color: transparent;
+      }
+
+      .btn-primary {
+        background: linear-gradient(
+          180deg,
+          var(--accent-2) 0%,
+          var(--accent) 100%
+        );
+        color: #1a0f00;
+        font-weight: 600;
+        padding: 10px 18px;
+        border-radius: 6px;
+        font-size: 14px;
+        transition: transform 0.05s;
+      }
+      .btn-primary:hover {
+        transform: translateY(-1px);
+      }
+      .btn-primary:active {
+        transform: translateY(0);
+      }
+      .btn-primary:disabled {
+        opacity: 0.5;
+        cursor: wait;
+        transform: none;
+      }
+
+      .stat-num {
+        font-size: 28px;
+        font-weight: 700;
+        line-height: 1;
+        letter-spacing: -0.02em;
+      }
+      .stat-label {
+        font-size: 11px;
+        text-transform: uppercase;
+        letter-spacing: 0.08em;
+        color: var(--text-2);
+        margin-top: 6px;
+      }
+
+      .badge {
+        display: inline-flex;
+        align-items: center;
+        font-size: 10px;
+        font-weight: 600;
+        text-transform: uppercase;
+        letter-spacing: 0.06em;
+        padding: 3px 8px;
+        border-radius: 4px;
+        background: var(--bg-3);
+        color: var(--text-1);
+        border: 1px solid var(--line-2);
+      }
+      .badge-accent {
+        background: rgba(245, 158, 11, 0.15);
+        color: var(--accent-2);
+        border-color: rgba(245, 158, 11, 0.4);
+      }
+      .badge-danger {
+        background: rgba(248, 113, 113, 0.15);
+        color: var(--bad);
+        border-color: rgba(248, 113, 113, 0.4);
+      }
+
+      /* Loading spinner */
+      .spinner {
+        border: 2px solid var(--line-2);
+        border-top-color: var(--accent);
+        border-radius: 50%;
+        width: 18px;
+        height: 18px;
+        animation: spin 0.8s linear infinite;
+      }
+      @keyframes spin {
+        to {
+          transform: rotate(360deg);
+        }
+      }
+
+      /* Recent table */
+      .rec-table {
+        width: 100%;
+        font-size: 12px;
+        border-collapse: collapse;
+      }
+      .rec-table th,
+      .rec-table td {
+        padding: 8px 12px;
+        text-align: left;
+        border-bottom: 1px solid var(--line);
+      }
+      .rec-table th {
+        color: var(--text-2);
+        font-weight: 600;
+        text-transform: uppercase;
+        font-size: 10px;
+        letter-spacing: 0.08em;
+      }
+      .rec-table tbody tr:hover {
+        background: rgba(245, 158, 11, 0.04);
+      }
+
+      a {
+        color: var(--link);
+      }
+      a:hover {
+        text-decoration: underline;
+      }
+
+      ::-webkit-scrollbar {
+        width: 8px;
+        height: 8px;
+      }
+      ::-webkit-scrollbar-track {
+        background: var(--bg-1);
+      }
+      ::-webkit-scrollbar-thumb {
+        background: var(--line-2);
+        border-radius: 4px;
+      }
+    </style>
+  </head>
+  <body>
+    <!-- ─── HEADER ─────────────────────────────────────────────── -->
+    <header class="border-b" style="border-color: var(--line)">
+      <div
+        class="max-w-7xl mx-auto px-6 py-4 flex items-center justify-between gap-4"
+      >
+        <div class="flex items-center gap-3">
+          <div
+            class="w-10 h-10 rounded-md flex items-center justify-center"
+            style="
+              background: linear-gradient(
+                135deg,
+                var(--accent) 0%,
+                #d97706 100%
+              );
+            "
+          >
+            <svg
+              width="20"
+              height="20"
+              viewBox="0 0 24 24"
+              fill="none"
+              stroke="#1a0f00"
+              stroke-width="2.5"
+              stroke-linecap="round"
+              stroke-linejoin="round"
+            >
+              <path d="M3 3v18h18" />
+              <path d="m19 9-5 5-4-4-3 3" />
+            </svg>
+          </div>
+          <div>
+            <h1 class="text-base font-semibold" style="color: var(--text-0)">
+              Editor Activity Dashboard
+            </h1>
+            <div class="text-xs mono" style="color: var(--text-2)">
+              Wikimedia contribution analytics
+            </div>
+          </div>
+        </div>
+
+        <div class="hidden sm:flex items-center gap-4 text-sm">
+          <a href="#about" class="hover:underline">About</a>
+          <a
+            href="https://github.com/the-code-machine/editor-activity-dashboard"
+            target="_blank"
+            rel="noopener"
+            >Source</a
+          >
+        </div>
+      </div>
+    </header>
+
+    <main class="max-w-7xl mx-auto px-6 py-6">
+      <!-- ─── SEARCH BAR ───────────────────────────────────────── -->
+      <section class="card p-4 mb-6">
+        <div class="flex flex-wrap items-end gap-3">
+          <div class="flex-1 min-w-[220px]">
+            <label class="block text-xs mb-1.5" style="color: var(--text-2)"
+              >Username</label
+            >
+            <input
+              id="usernameIn"
+              type="text"
+              class="input w-full"
+              placeholder="e.g. Jimbo Wales"
+            />
+          </div>
+          <div class="min-w-[180px]">
+            <label class="block text-xs mb-1.5" style="color: var(--text-2)"
+              >Project</label
+            >
+            <select id="projectIn" class="input w-full">
+              {% for p in projects %}
+              <option
+                value="{{ p }}"
+                {%
+                if
+                p=""
+                ="en.wikipedia"
+                %}selected{%
+                endif
+                %}
+              >
+                {{ p }}
+              </option>
+              {% endfor %}
+            </select>
+          </div>
+          <button id="loadBtn" class="btn-primary flex items-center gap-2">
+            <span id="loadBtnText">Analyze</span>
+            <span id="loadSpinner" class="spinner hidden"></span>
+          </button>
+        </div>
+
+        <div class="mt-3 flex flex-wrap gap-2">
+          <span class="text-xs" style="color: var(--text-2)">Try:</span>
+          <button
+            class="quick-btn text-xs"
+            data-user="Jimbo Wales"
+            data-proj="en.wikipedia"
+          >
+            Jimbo Wales
+          </button>
+          <span style="color: var(--line-2)">·</span>
+          <button
+            class="quick-btn text-xs"
+            data-user="MusikAnimal"
+            data-proj="en.wikipedia"
+          >
+            MusikAnimal
+          </button>
+          <span style="color: var(--line-2)">·</span>
+          <button
+            class="quick-btn text-xs"
+            data-user="Magnus Manske"
+            data-proj="en.wikipedia"
+          >
+            Magnus Manske
+          </button>
+        </div>
+
+        <div
+          id="searchStatus"
+          class="mt-3 text-sm"
+          style="color: var(--text-2)"
+        ></div>
+      </section>
+
+      <!-- ─── EMPTY STATE ──────────────────────────────────────── -->
+      <section id="emptyState" class="card p-12 text-center">
+        <svg
+          class="mx-auto mb-4"
+          width="56"
+          height="56"
+          viewBox="0 0 24 24"
+          fill="none"
+          stroke="currentColor"
+          stroke-width="1.2"
+          stroke-linecap="round"
+          stroke-linejoin="round"
+          style="color: var(--line-2)"
+        >
+          <circle cx="11" cy="11" r="8" />
+          <line x1="21" y1="21" x2="16.65" y2="16.65" />
+        </svg>
+        <p class="text-base font-medium" style="color: var(--text-1)">
+          Enter a Wikimedia username to load their dashboard
+        </p>
+        <p class="text-sm mt-1" style="color: var(--text-2)">
+          Heatmap, edit timing, top pages, and namespace breakdown — all from
+          public APIs
+        </p>
+      </section>
+
+      <!-- ─── DASHBOARD GRID ───────────────────────────────────── -->
+      <section id="dashboard" class="hidden space-y-4">
+        <!-- Profile + KPIs row -->
+        <div class="grid lg:grid-cols-3 gap-4">
+          <!-- Profile card (1/3) -->
+          <div class="card p-5">
+            <div class="flex items-start justify-between mb-3">
+              <div>
+                <div id="profileName" class="text-xl font-semibold mb-1"></div>
+                <div
+                  id="profileProject"
+                  class="text-xs mono"
+                  style="color: var(--text-2)"
+                ></div>
+              </div>
+              <div
+                id="profileBadges"
+                class="flex flex-wrap gap-1 justify-end max-w-[55%]"
+              ></div>
+            </div>
+
+            <div class="space-y-2 text-sm">
+              <div class="flex justify-between">
+                <span style="color: var(--text-2)">Account ID</span>
+                <span id="profileId" class="mono"></span>
+              </div>
+              <div class="flex justify-between">
+                <span style="color: var(--text-2)">Registered</span>
+                <span id="profileReg" class="mono"></span>
+              </div>
+              <div class="flex justify-between">
+                <span style="color: var(--text-2)">Edits (this wiki)</span>
+                <span
+                  id="profileEdits"
+                  class="mono"
+                  style="color: var(--accent-2)"
+                ></span>
+              </div>
+              <div class="flex justify-between">
+                <span style="color: var(--text-2)">Edits (all wikis)</span>
+                <span
+                  id="profileGlobal"
+                  class="mono"
+                  style="color: var(--accent-2)"
+                ></span>
+              </div>
+              <div class="flex justify-between">
+                <span style="color: var(--text-2)">Wikis touched</span>
+                <span id="profileWikis" class="mono"></span>
+              </div>
+            </div>
+
+            <div
+              class="mt-4 pt-3 border-t flex gap-3 text-xs"
+              style="border-color: var(--line)"
+            >
+              <a id="linkContribs" target="_blank" rel="noopener"
+                >View on-wiki contribs ↗</a
+              >
+              <a id="linkUserpage" target="_blank" rel="noopener"
+                >User page ↗</a
+              >
+            </div>
+          </div>
+
+          <!-- KPI tiles (2/3) -->
+          <div class="lg:col-span-2 grid grid-cols-2 sm:grid-cols-4 gap-3">
+            <div class="card p-4">
+              <div
+                id="kpiActiveDays"
+                class="stat-num"
+                style="color: var(--accent-2)"
+              >
+                —
+              </div>
+              <div class="stat-label">Active days / 365</div>
+            </div>
+            <div class="card p-4">
+              <div id="kpiMaxDay" class="stat-num">—</div>
+              <div class="stat-label">Busiest day edits</div>
+            </div>
+            <div class="card p-4">
+              <div id="kpiAdded" class="stat-num" style="color: var(--good)">
+                —
+              </div>
+              <div class="stat-label">Bytes added</div>
+            </div>
+            <div class="card p-4">
+              <div id="kpiRemoved" class="stat-num" style="color: var(--bad)">
+                —
+              </div>
+              <div class="stat-label">Bytes removed</div>
+            </div>
+          </div>
+        </div>
+
+        <!-- Heatmap (full width) -->
+        <div class="card">
+          <div class="card-header">
+            <span class="card-title">Activity heatmap · last 365 days</span>
+            <div
+              class="flex items-center gap-2 text-xs"
+              style="color: var(--text-2)"
+            >
+              Less
+              <span class="hm-cell" style="width: 11px; height: 11px"></span>
+              <span
+                class="hm-cell hm-l1"
+                style="width: 11px; height: 11px"
+              ></span>
+              <span
+                class="hm-cell hm-l2"
+                style="width: 11px; height: 11px"
+              ></span>
+              <span
+                class="hm-cell hm-l3"
+                style="width: 11px; height: 11px"
+              ></span>
+              <span
+                class="hm-cell hm-l4"
+                style="width: 11px; height: 11px"
+              ></span>
+              More
+            </div>
+          </div>
+          <div class="p-5 overflow-x-auto">
+            <div id="heatmap" class="heatmap" style="min-width: 720px"></div>
+            <div
+              id="heatmapTooltip"
+              class="text-xs mt-3"
+              style="color: var(--text-2)"
+            >
+              Hover a cell to see the date and edit count.
+            </div>
+          </div>
+        </div>
+
+        <!-- Hourly + DOW + Namespace charts -->
+        <div class="grid lg:grid-cols-3 gap-4">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Edits by hour (UTC)</span>
+            </div>
+            <div class="p-4" style="height: 240px">
+              <canvas id="hourlyChart"></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Edits by day of week</span>
+            </div>
+            <div class="p-4" style="height: 240px">
+              <canvas id="dowChart"></canvas>
+            </div>
+          </div>
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Namespace breakdown</span>
+            </div>
+            <div class="p-4" style="height: 240px">
+              <canvas id="nsChart"></canvas>
+            </div>
+          </div>
+        </div>
+
+        <!-- Top pages + Recent edits -->
+        <div class="grid lg:grid-cols-2 gap-4">
+          <div class="card">
+            <div class="card-header">
+              <span class="card-title">Top edited pages</span>
+            </div>
+            <ol id="topPages" class="p-4 space-y-2 text-sm"></ol>
+          </div>
+          <div class="card flex flex-col">
+            <div class="card-header">
+              <span class="card-title">Recent contributions</span>
+            </div>
+            <div class="overflow-auto" style="max-height: 360px">
+              <table class="rec-table">
+                <thead>
+                  <tr>
+                    <th>When</th>
+                    <th>Page</th>
+                    <th>Size</th>
+                  </tr>
+                </thead>
+                <tbody id="recentBody"></tbody>
+              </table>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── ABOUT ───────────────────────────────────────────── -->
+      <section id="about" class="mt-10 card p-5">
+        <div class="card-title mb-3">About</div>
+        <div class="grid sm:grid-cols-2 gap-x-8 gap-y-3 text-sm">
+          <div>
+            <div style="color: var(--text-2)">Maintainer</div>
+            <a
+              class="mono"
+              href="https://meta.wikimedia.org/wiki/User:Status_401"
+              target="_blank"
+              rel="noopener"
+              >Status 401</a
+            >
+          </div>
+          <div>
+            <div style="color: var(--text-2)">Phabricator</div>
+            <a
+              class="mono"
+              href="https://phabricator.wikimedia.org/p/status-401/"
+              target="_blank"
+              rel="noopener"
+              >@Status-401</a
+            >
+          </div>
+          <div>
+            <div style="color: var(--text-2)">APIs used</div>
+            <span class="mono" style="color: var(--text-1)">
+              list=usercontribs · list=users · meta=globaluserinfo
+            </span>
+          </div>
+          <div>
+            <div style="color: var(--text-2)">Stack</div>
+            <span style="color: var(--text-1)"
+              >Flask · Chart.js · MediaWiki Action API</span
+            >
+          </div>
+          <div>
+            <div style="color: var(--text-2)">Source</div>
+            <a
+              class="mono"
+              target="_blank"
+              rel="noopener"
+              href="https://github.com/the-code-machine/editor-activity-dashboard"
+              >GitHub</a
+            >
+          </div>
+          <div>
+            <div style="color: var(--text-2)">Privacy</div>
+            <span style="color: var(--text-1)"
+              >No tracking. Queries proxied through this server.</span
+            >
+          </div>
+        </div>
+      </section>
+
+      <!-- ─── FOOTER ──────────────────────────────────────────── -->
+      <footer
+        class="mt-8 pt-5 border-t text-xs flex flex-wrap items-center justify-between gap-3"
+        style="border-color: var(--line); color: var(--text-2)"
+      >
+        <div class="flex items-center gap-5">
+          <a
+            href="https://commons.wikimedia.org/"
+            target="_blank"
+            rel="noopener"
+            class="opacity-60 hover:opacity-100"
+          >
+            <img
+              src="{{ url_for('static', filename='logos/commons.svg') }}"
+              alt="Commons"
+              class="h-5 w-auto"
+              style="filter: brightness(0) invert(1)"
+            />
+          </a>
+          <a
+            href="https://www.wikipedia.org/"
+            target="_blank"
+            rel="noopener"
+            class="opacity-60 hover:opacity-100"
+          >
+            <img
+              src="{{ url_for('static', filename='logos/wikipedia.svg') }}"
+              alt="Wikipedia"
+              class="h-5 w-auto"
+              style="filter: brightness(0) invert(1)"
+            />
+          </a>
+          <a
+            href="https://www.wikidata.org/"
+            target="_blank"
+            rel="noopener"
+            class="opacity-60 hover:opacity-100"
+          >
+            <img
+              src="{{ url_for('static', filename='logos/wikidata.svg') }}"
+              alt="Wikidata"
+              class="h-5 w-auto"
+              style="filter: brightness(0) invert(1)"
+            />
+          </a>
+        </div>
+        <div class="flex items-center gap-3">
+          <a
+            href="https://creativecommons.org/licenses/by-sa/4.0/"
+            target="_blank"
+            rel="noopener"
+            class="mono opacity-70 hover:opacity-100"
+            >CC BY-SA 4.0</a
+          >
+          <span>·</span>
+          <span>Code: <span class="mono">MIT</span></span>
+        </div>
+      </footer>
+    </main>
+
+    <!-- ─── SCRIPT ─────────────────────────────────────────────── -->
+    <script>
+      const $ = (id) => document.getElementById(id);
+      const usernameIn = $("usernameIn");
+      const projectIn = $("projectIn");
+      const loadBtn = $("loadBtn");
+      const loadBtnTxt = $("loadBtnText");
+      const loadSpin = $("loadSpinner");
+      const status = $("searchStatus");
+      const emptyState = $("emptyState");
+      const dashboard = $("dashboard");
+
+      let charts = {};
+
+      function setLoading(on) {
+        loadBtn.disabled = on;
+        loadSpin.classList.toggle("hidden", !on);
+        loadBtnTxt.textContent = on ? "Loading…" : "Analyze";
+      }
+
+      function fmtNum(n) {
+        if (n === null || n === undefined) return "—";
+        if (n >= 1e6) return (n / 1e6).toFixed(1) + "M";
+        if (n >= 1e3) return (n / 1e3).toFixed(1) + "k";
+        return n.toLocaleString();
+      }
+
+      function fmtDate(iso) {
+        if (!iso) return "—";
+        return new Date(iso).toLocaleDateString(undefined, {
+          year: "numeric",
+          month: "short",
+          day: "numeric",
+        });
+      }
+
+      function relTime(iso) {
+        const then = new Date(iso);
+        const diff = (Date.now() - then.getTime()) / 1000;
+        if (diff < 60) return "just now";
+        if (diff < 3600) return Math.floor(diff / 60) + "m ago";
+        if (diff < 86400) return Math.floor(diff / 3600) + "h ago";
+        if (diff < 86400 * 30) return Math.floor(diff / 86400) + "d ago";
+        if (diff < 86400 * 365) return Math.floor(diff / 86400 / 30) + "mo ago";
+        return Math.floor(diff / 86400 / 365) + "y ago";
+      }
+
+      // ─── HEATMAP ─────────────────────────────────────────────
+      function renderHeatmap(cells) {
+        const host = $("heatmap");
+        host.innerHTML = "";
+        const tip = $("heatmapTooltip");
+
+        // Pad start so first column begins on a Sunday
+        const firstDate = new Date(cells[0].date + "T00:00:00Z");
+        const padding = firstDate.getUTCDay(); // 0=Sun
+        for (let i = 0; i < padding; i++) {
+          const empty = document.createElement("div");
+          empty.style.visibility = "hidden";
+          host.appendChild(empty);
+        }
+
+        const max = Math.max(1, ...cells.map((c) => c.count));
+        cells.forEach((c) => {
+          const d = document.createElement("div");
+          d.className = "hm-cell";
+          if (c.count > 0) {
+            const ratio = c.count / max;
+            const lvl =
+              ratio > 0.75 ? 4 : ratio > 0.5 ? 3 : ratio > 0.25 ? 2 : 1;
+            d.classList.add("hm-l" + lvl);
+          }
+          d.title = `${c.date} — ${c.count} edit${c.count !== 1 ? "s" : ""}`;
+          d.addEventListener("mouseenter", () => {
+            tip.innerHTML = `<span class="mono" style="color: var(--text-1);">${c.date}</span> · <span style="color: var(--accent-2);">${c.count}</span> edit${c.count !== 1 ? "s" : ""}`;
+          });
+          host.appendChild(d);
+        });
+      }
+
+      // ─── CHARTS ──────────────────────────────────────────────
+      const chartDefaults = {
+        responsive: true,
+        maintainAspectRatio: false,
+        plugins: {
+          legend: { labels: { color: "#b8c2dd", font: { size: 11 } } },
+        },
+        scales: {
+          x: {
+            ticks: { color: "#8290b3" },
+            grid: { color: "rgba(255,255,255,0.04)" },
+          },
+          y: {
+            ticks: { color: "#8290b3" },
+            grid: { color: "rgba(255,255,255,0.04)" },
+          },
+        },
+      };
+
+      function renderCharts(data) {
+        Object.values(charts).forEach((c) => c.destroy());
+        charts = {};
+
+        // Hourly bar
+        charts.hourly = new Chart($("hourlyChart"), {
+          type: "bar",
+          data: {
+            labels: Array.from({ length: 24 }, (_, i) =>
+              i.toString().padStart(2, "0"),
+            ),
+            datasets: [
+              {
+                data: data.hourly,
+                backgroundColor: "rgba(245,158,11,0.7)",
+                borderColor: "#f59e0b",
+                borderWidth: 1,
+                borderRadius: 3,
+              },
+            ],
+          },
+          options: {
+            ...chartDefaults,
+            plugins: { legend: { display: false } },
+          },
+        });
+
+        // DOW bar
+        charts.dow = new Chart($("dowChart"), {
+          type: "bar",
+          data: {
+            labels: ["Mon", "Tue", "Wed", "Thu", "Fri", "Sat", "Sun"],
+            datasets: [
+              {
+                data: data.dow,
+                backgroundColor: "rgba(96,165,250,0.7)",
+                borderColor: "#60a5fa",
+                borderWidth: 1,
+                borderRadius: 3,
+              },
+            ],
+          },
+          options: {
+            ...chartDefaults,
+            plugins: { legend: { display: false } },
+          },
+        });
+
+        // Namespace doughnut
+        const palette = [
+          "#f59e0b",
+          "#60a5fa",
+          "#34d399",
+          "#a78bfa",
+          "#f472b6",
+          "#fbbf24",
+          "#fb923c",
+          "#22d3ee",
+          "#facc15",
+          "#94a3b8",
+        ];
+        const ns = data.ns_breakdown.slice(0, 8);
+        charts.ns = new Chart($("nsChart"), {
+          type: "doughnut",
+          data: {
+            labels: ns.map((n) => n.label),
+            datasets: [
+              {
+                data: ns.map((n) => n.count),
+                backgroundColor: palette.slice(0, ns.length),
+                borderColor: "#1c2540",
+                borderWidth: 2,
+              },
+            ],
+          },
+          options: {
+            responsive: true,
+            maintainAspectRatio: false,
+            plugins: {
+              legend: {
+                position: "right",
+                labels: { color: "#b8c2dd", font: { size: 10 }, boxWidth: 10 },
+              },
+            },
+          },
+        });
+      }
+
+      // ─── PROFILE BADGES ──────────────────────────────────────
+      function renderBadges(user, glob) {
+        const host = $("profileBadges");
+        host.innerHTML = "";
+
+        const groups = user.groups || [];
+        const sysop = groups.includes("sysop");
+        const bureau = groups.includes("bureaucrat");
+        const bot = groups.includes("bot");
+
+        if (bureau) host.appendChild(badge("Bureaucrat", "accent"));
+        if (sysop) host.appendChild(badge("Sysop", "accent"));
+        if (bot) host.appendChild(badge("Bot"));
+        if (user.blocked) host.appendChild(badge("Blocked", "danger"));
+
+        groups
+          .filter((g) => !["sysop", "bureaucrat", "bot"].includes(g))
+          .slice(0, 3)
+          .forEach((g) => host.appendChild(badge(g)));
+
+        if ((glob.global_groups || []).length) {
+          glob.global_groups
+            .slice(0, 2)
+            .forEach((g) => host.appendChild(badge(g, "accent")));
+        }
+      }
+      function badge(text, kind) {
+        const span = document.createElement("span");
+        span.className = "badge" + (kind ? " badge-" + kind : "");
+        span.textContent = text;
+        return span;
+      }
+
+      // ─── RENDER DASHBOARD ────────────────────────────────────
+      function render(data) {
+        emptyState.classList.add("hidden");
+        dashboard.classList.remove("hidden");
+
+        const user = data.user,
+          glob = data.global || {},
+          st = data.stats;
+
+        // Profile
+        $("profileName").textContent = user.name;
+        $("profileProject").textContent = data.project;
+        $("profileId").textContent = user.user_id || "—";
+        $("profileReg").textContent = fmtDate(user.registration);
+        $("profileEdits").textContent = fmtNum(user.edit_count);
+        $("profileGlobal").textContent = fmtNum(glob.global_edit_count);
+        $("profileWikis").textContent = glob.wiki_count || 1;
+        renderBadges(user, glob);
+
+        // Profile links
+        const wikiHost = data.project.includes(".")
+          ? data.project + ".org"
+          : data.project + ".wikimedia.org";
+        const wikiBase = `https://${
+          data.project === "commons"
+            ? "commons.wikimedia"
+            : data.project === "wikidata"
+              ? "www.wikidata"
+              : data.project === "meta"
+                ? "meta.wikimedia"
+                : data.project
+        }.org`;
+        $("linkContribs").href =
+          `${wikiBase}/wiki/Special:Contributions/${encodeURIComponent(user.name)}`;
+        $("linkUserpage").href =
+          `${wikiBase}/wiki/User:${encodeURIComponent(user.name)}`;
+
+        // KPIs
+        $("kpiActiveDays").textContent = st.active_days;
+        $("kpiMaxDay").textContent = st.max_day;
+        $("kpiAdded").textContent = "+" + fmtNum(st.bytes_added);
+        $("kpiRemoved").textContent = "−" + fmtNum(st.bytes_removed);
+
+        // Heatmap
+        renderHeatmap(data.heatmap);
+
+        // Charts
+        renderCharts(data);
+
+        // Top pages
+        const tp = $("topPages");
+        tp.innerHTML = "";
+        const maxPages = data.top_pages[0]?.count || 1;
+        data.top_pages.forEach((p, i) => {
+          const li = document.createElement("li");
+          const pct = ((p.count / maxPages) * 100).toFixed(0);
+          li.innerHTML = `
+            <div class="flex items-center gap-3">
+              <span class="mono text-xs" style="color: var(--text-2); width: 18px;">${i + 1}.</span>
+              <a href="${wikiBase}/wiki/${encodeURIComponent(p.title.replace(/ /g, "_"))}"
+                 target="_blank" rel="noopener" class="flex-1 truncate">${escapeHtml(p.title)}</a>
+              <span class="mono text-xs" style="color: var(--accent-2);">${p.count}</span>
+            </div>
+            <div class="ml-7 mt-1 h-1 rounded" style="background: var(--bg-3);">
+              <div class="h-1 rounded" style="width: ${pct}%; background: var(--accent);"></div>
+            </div>`;
+          tp.appendChild(li);
+        });
+
+        // Recent
+        const rb = $("recentBody");
+        rb.innerHTML = "";
+        data.recent.forEach((r) => {
+          const sizeColor = r.sizediff >= 0 ? "var(--good)" : "var(--bad)";
+          const sizeText =
+            (r.sizediff >= 0 ? "+" : "") + r.sizediff.toLocaleString();
+          rb.innerHTML += `
+            <tr>
+              <td>
+                <span class="mono" style="color: var(--text-1);">${relTime(r.timestamp)}</span>
+                ${r.minor ? '<span class="badge ml-1" style="font-size:9px;">m</span>' : ""}
+              </td>
+              <td>
+                <a href="${wikiBase}/wiki/${encodeURIComponent((r.title || "").replace(/ /g, "_"))}"
+                   target="_blank" rel="noopener">${escapeHtml(r.title || "")}</a>
+                <div class="mono text-xs" style="color: var(--text-2);">${escapeHtml(r.ns_label)}</div>
+              </td>
+              <td>
+                <span class="mono" style="color: ${sizeColor};">${sizeText}</span>
+              </td>
+            </tr>`;
+        });
+      }
+
+      function escapeHtml(s) {
+        return String(s ?? "").replace(
+          /[&<>"']/g,
+          (c) =>
+            ({
+              "&": "&amp;",
+              "<": "&lt;",
+              ">": "&gt;",
+              '"': "&quot;",
+              "'": "&#39;",
+            })[c],
+        );
+      }
+
+      // ─── LOAD ────────────────────────────────────────────────
+      async function load() {
+        const username = usernameIn.value.trim();
+        if (!username) {
+          status.textContent = "Type a username first.";
+          return;
+        }
+
+        setLoading(true);
+        status.innerHTML = `Fetching contributions… <span class="mono" style="color: var(--text-1);">may take 5–15s for active editors.</span>`;
+
+        try {
+          const res = await fetch("/api/dashboard", {
+            method: "POST",
+            headers: { "Content-Type": "application/json" },
+            body: JSON.stringify({ username, project: projectIn.value }),
+          });
+          const data = await res.json();
+          if (!res.ok) {
+            status.innerHTML = `<span style="color: var(--bad);">${data.error}</span>`;
+            return;
+          }
+          render(data);
+          status.innerHTML = `Loaded <span style="color: var(--accent-2);">${data.stats.contribs_fetched}</span> contributions for <strong>${data.user.name}</strong>.`;
+        } catch (e) {
+          status.innerHTML = `<span style="color: var(--bad);">Network error: ${e.message}</span>`;
+        } finally {
+          setLoading(false);
+        }
+      }
+
+      loadBtn.addEventListener("click", load);
+      usernameIn.addEventListener("keydown", (e) => {
+        if (e.key === "Enter") load();
+      });
+      document.querySelectorAll(".quick-btn").forEach((b) =>
+        b.addEventListener("click", () => {
+          usernameIn.value = b.dataset.user;
+          projectIn.value = b.dataset.proj;
+          load();
+        }),
+      );
+    </script>
+  </body>
+</html>
